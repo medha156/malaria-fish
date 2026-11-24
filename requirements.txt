@@ -1,25 +1,4 @@
-# --- image I/O ---
 tifffile          # read/write .tif (incl. OME-TIFF metadata)
 nd2               # read Nikon .nd2 originals, if the lab sends them
 imagecodecs       # compression codecs tifffile sometimes needs
-
-# --- image processing ---
-scikit-image      # top-hat, LoG spot detection, regionprops, find_boundaries
-scipy             # ndimage filters, distance transforms
-opencv-python-headless   # fast resizing/cropping (headless = no GUI, works on Colab)
-
-# --- segmentation ---
-cellpose<4        # 3.x keeps model_type="cyto3"; 4.x switched to a new default model
-
-# --- ML ---
-torch
-torchvision       # ResNet18
-scikit-learn      # PCA, k-means, logistic regression, metrics, train/test split
 umap-learn        # UMAP embeddings for the stage extension
-
-# --- data & plotting ---
-numpy
-pandas
-matplotlib
-seaborn
-tqdm              # progress bars for loops over FOVs/cells
