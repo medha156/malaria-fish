@@ -1,4 +1,13 @@
-tifffile          # read/write .tif (incl. OME-TIFF metadata)
-nd2               # read Nikon .nd2 originals, if the lab sends them
+# torch / torchvision are provided by Colab: do not pin or reinstall them here.
+tifffile          # read .tif
 imagecodecs       # compression codecs tifffile sometimes needs
-umap-learn        # UMAP embeddings for the stage extension
+scikit-image
+scikit-learn
+pandas
+pyarrow           # parquet
+pyyaml            # config.yaml
+statsmodels       # Wilson intervals
+grad-cam          # Grad-CAM (X1)
+tqdm
+pytest            # unit tests run by 00_setup_check
+# captum          # only for optional A9 (07 installs it when RUN_ABLATIONS = True)
