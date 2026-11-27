@@ -37,14 +37,16 @@ def _norm(x, pct=99.9):
     return x / np.percentile(x, pct)
 
 
-def list_fovs(data_path, prefix=PREFIX) -> dict[str, Path]:
+def list_fovs(data_path, prefix=PREFIX, exclude=()) -> dict[str, Path]:
     """Return {fov_id: folder} for every sub-folder whose name starts with `prefix`.
 
     fov_id is whatever follows the prefix (e.g. 'r3c7'). Sorted by fov_id.
+    exclude: fov_ids to leave out (config data.exclude_fovs, e.g. ['004', '006']).
     """
+    exclude = {str(e) for e in exclude}
     return {d.name[len(prefix):]: d
             for d in sorted(Path(data_path).iterdir())
-            if d.is_dir() and d.name.startswith(prefix)}
+            if d.is_dir() and d.name.startswith(prefix) and d.name[len(prefix):] not in exclude}
 
 
 def match_key(name: str) -> str | None:
@@ -80,14 +82,17 @@ def _md5(p: Path) -> str:
 
 
 def check_fovs(data_path, expected_n: int | None = None, image_size: int = 1608,
-               prefix=PREFIX, batch_id: int = 1) -> pd.DataFrame:
+               prefix=PREFIX, batch_id: int = 1, exclude=()) -> pd.DataFrame:
     """Check every FOV and return the manifest table. Fails loudly on any problem.
 
     Checks: all four keys present, exactly one file each, every image image_size x image_size,
-    no two FOVs with identical DAPI files (MD5), and (optionally) the FOV count.
+    no two FOVs with identical DAPI files (MD5), and (optionally) the FOV count after `exclude`.
     Output columns: fov_id, folder, batch_id, dapi_md5, <key>_file for each key.
     """
-    fovs = list_fovs(data_path, prefix)
+    exclude = [str(e) for e in exclude]
+    fovs = list_fovs(data_path, prefix, exclude)
+    if exclude:
+        print(f"excluded FOV folders (config data.exclude_fovs): {exclude}")
     if expected_n is not None and len(fovs) != expected_n:
         raise ValueError(f"Expected {expected_n} FOV folders, found {len(fovs)}: {list(fovs)}")
     rows, problems, seen = [], [], {}
