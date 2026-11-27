@@ -172,7 +172,7 @@ build("01_preprocess_qc",
       '''
 INPUT_RUNS = {"00_setup_check": "latest"}
 FOVS = None                    # None = every FOV in the manifest; or a list such as ["r3c7"]
-REGISTRATION_CHECK_FOVS = 3    # how many FOVs get a by-eye registration figure (doc: 3)
+REGISTRATION_CHECK_FOVS = 3    # how many FOVs get a by-eye registration figure (doc: 3); FOVs with a DAPI-FISH estimate > fish_shift_review_px always get one
 ''',
       [(M, "## 3. Load the manifest"),
        (C, '''# --- 3.1 Resolve inputs ---
@@ -182,7 +182,7 @@ fov_list = FOVS or man.fov_id.tolist()
 print(len(fov_list), "FOVs:", fov_list)
 assert len(fov_list) > 0'''),
        (M, '''## 4. Preprocess and compute QC flags, one FOV at a time
-For each FOV: DAPI↔FISH shift (applied only if > 1 px), BF↔fluorescence offset (mask vs FISH autofluorescence; **logged only, never applied**), background = median outside masks dilated 10 px (subtracted from DAPI and FISH, clipped at 0), BF divided by its background median. Then region properties and QC flags (edge / merged / small → dropped; `wbc_suspect`, `crenated`, `clumped` → flagged). Only one FOV is held in memory at a time.'''),
+For each FOV: DAPI↔FISH shift and BF↔fluorescence offset (mask vs FISH autofluorescence), both **logged only, never applied** (the estimates are unreliable; FOVs with a DAPI↔FISH estimate > 3 px get a registration figure to check by eye), background = median outside masks dilated 10 px (subtracted from DAPI and FISH, clipped at 0), BF divided by its background median. Then region properties and QC flags (edge / merged / small → dropped; `wbc_suspect`, `crenated`, `clumped` → flagged). Only one FOV is held in memory at a time.'''),
        (C, '''# --- 4.1 Preprocess + QC per FOV ---
 from src import io, preprocess, segment_qc
 recs, tabs = [], []
@@ -192,12 +192,12 @@ for i, fov in enumerate(fov_list):
     arr, rec = preprocess.preprocess_fov(raw, CFG)
     outputs.save_array(f"preprocessed/{fov}", **arr)
     df, frec = segment_qc.cell_geometry_and_qc(arr, fov, CFG)
-    if i < REGISTRATION_CHECK_FOVS:
+    if i < REGISTRATION_CHECK_FOVS or rec["shift_fish_review"]:
         fig = preprocess.registration_figure(arr, fov); outputs.save_fig(fig, f"registration_check/{fov}.png", dpi=110); plt.close(fig)
     recs.append({**rec, **frec, **{f"bg_dapi_raw_dil{k}px": v for k, v in stab.items()}})
     tabs.append(df)
-    print(f"{fov}: {len(df)} cells, {int(df.kept.sum())} kept | FISH shift {rec['shift_fish_px']:.2f} px"
-          f"{' (applied)' if rec['shift_fish_applied'] else ''} | BF-fluor offset {rec['shift_bf_fluor_px']:.1f} px (logged)")
+    print(f"{fov}: {len(df)} cells, {int(df.kept.sum())} kept | DAPI-FISH estimate {rec['shift_fish_px']:.1f} px (logged"
+          f"{'; CHECK registration_check/' + fov + '.png' if rec['shift_fish_review'] else ''}) | BF-fluor offset {rec['shift_bf_fluor_px']:.1f} px (logged)")
     del raw, arr
 cells = pd.concat(tabs, ignore_index=True)
 assert cells.cell_uid.is_unique'''),
@@ -224,12 +224,12 @@ rep = rep.merge(pd.DataFrame(recs), on="fov_id")
 rep["mask_error_pct"] = np.nan          # filled in by hand (manual step below)
 outputs.save_table(rep, "qc_report.csv")
 print(rep[["fov_id", "n_cells", "n_kept", "n_edge", "n_merged", "n_small", "n_wbc_suspect", "n_crenated", "n_blurry",
-           "bg_dapi", "bg_fish", "shift_fish_px", "shift_bf_fluor_px", "extracell_dna_components"]].to_string(index=False))'''),
+           "bg_dapi", "bg_fish", "shift_fish_px", "shift_fish_review", "shift_bf_fluor_px", "extracell_dna_components"]].to_string(index=False))'''),
        (M, f'''## ✋ MANUAL STEP — review the spot-check grids
 1. Open every PNG in `<run folder>/spotcheck/` on Drive (the path is printed above) and count clearly wrong masks.
 2. Open `qc_report.csv` in the **same Drive run folder** and fill in `mask_error_pct` (wrong masks ÷ cells shown × 100) for each FOV. Save it as CSV.
 3. A FOV above {10} % is **not** fixed by hand: it stays in the main run and `08_evaluate_report` reports results with and without it.
-4. Look at `registration_check/*.png`: blue (DAPI) and red (FISH) spots must sit inside the yellow outlines.
+4. Look at `registration_check/*.png`: blue (DAPI) and red (FISH) spots must sit inside the yellow outlines. This includes every FOV with `shift_fish_review = True` in `qc_report.csv`. FISH is never shifted: if a FOV's red spots are clearly displaced from their cells, stop and report it.
 5. If a QC threshold looks wrong, change it in `config.yaml` **now** (before any model is trained) and rerun this notebook.'''),
        ])
 

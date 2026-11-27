@@ -71,10 +71,14 @@ def preprocess_fov(raw: dict[str, np.ndarray], cfg: dict) -> tuple[dict[str, np.
       arrays: 'dapi','fish' = background-subtracted counts clipped at 0 (float32);
               'bf' = BF / background median (medium = 1.0, cells < 1); 'labels' unchanged.
       record: shifts (px), whether applied, background values, BF background.
-    Registration: DAPI is the reference for FISH; the DAPI <-> FISH shift is applied to FISH
-    if its magnitude exceeds cfg['preprocess']['max_shift_px']. The BF <-> fluorescence
-    offset (mask vs FISH autofluorescence) is logged only, never applied; BF and the masks
-    are aligned by construction (Cellpose ran on BF).
+    Registration: both estimates are LOGGED ONLY, never applied (user decisions, Nov 2026).
+    - DAPI <-> FISH (phase correlation): unreliable, because parasite DNA and rRNA are adjacent,
+      not identical, structures. On real FOVs the four quadrants of one FOV disagreed by up to
+      11 px, planted shifts were recovered up to 4 px off, and one FOV returned 519 px.
+      Applying it moved FISH away from the masks and would bias X3 toward overlap. FOVs above
+      cfg['preprocess']['fish_shift_review_px'] get shift_fish_review = True (by-eye check).
+    - BF <-> fluorescence (mask vs FISH autofluorescence): see estimate_bf_fluor_shift. BF and
+      the masks are aligned by construction (Cellpose ran on BF).
     """
     pp = cfg["preprocess"]
     labels = raw["labels"]
@@ -82,11 +86,10 @@ def preprocess_fov(raw: dict[str, np.ndarray], cfg: dict) -> tuple[dict[str, np.
 
     s = estimate_shift(raw["dapi"], raw["fish"], pp["registration_upsample"])
     mag = float(np.hypot(*s))
-    applied = mag > pp["max_shift_px"]
     rec.update({"shift_fish_dy": float(s[0]), "shift_fish_dx": float(s[1]), "shift_fish_px": mag,
-                "shift_fish_applied": bool(applied)})
+                "shift_fish_applied": False, "shift_fish_review": bool(mag > pp["fish_shift_review_px"])})
     out = {"dapi": raw["dapi"].astype(np.float32), "labels": labels, "bf": raw["bf"].astype(np.float32),
-           "fish": apply_shift(raw["fish"], s) if applied else raw["fish"].astype(np.float32)}
+           "fish": raw["fish"].astype(np.float32)}                      # never shifted
     sb = estimate_bf_fluor_shift(labels, out["fish"], pp["registration_upsample"])
     rec.update({"shift_bf_fluor_dy": float(sb[0]), "shift_bf_fluor_dx": float(sb[1]),
                 "shift_bf_fluor_px": float(np.hypot(*sb)), "shift_bf_fluor_applied": False})
