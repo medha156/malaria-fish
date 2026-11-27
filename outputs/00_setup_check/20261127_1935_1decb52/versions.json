@@ -1,0 +1,14 @@
+{
+  "python": "3.13.18",
+  "numpy": "2.4.6",
+  "pandas": "2.2.3",
+  "scipy": "1.16.3",
+  "scikit-image": "0.25.2",
+  "scikit-learn": "1.6.1",
+  "tifffile": "2026.10.15",
+  "torch": "2.14.1+cpu",
+  "torchvision": "0.29.1+cpu",
+  "grad-cam": "1.5.7",
+  "statsmodels": "0.15.0",
+  "pyarrow": "23.0.1"
+}
