@@ -1,0 +1,21 @@
+# Overrides for the local end-to-end smoke test (tests/run_smoke.py). Never use for real results.
+cnn:
+  repeats: [0]
+  folds: [1, 2]
+  seeds_main: [0, 1]
+  seeds_other: [0]
+  batch_size: 64
+  num_workers: 0
+  max_train_cells: 256
+  pretrained: false
+  resnet: {max_epochs: 2, patience: 2, warmup_epochs: 1}
+  small: {max_epochs: 2, patience: 2, warmup_epochs: 1}
+baselines:
+  rf_n_estimators: 30
+  perm_repeats: 2
+eval:
+  n_boot: 30
+audit:
+  n_boot: 30
+gradcam:
+  n_random: 10

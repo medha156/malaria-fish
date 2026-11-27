@@ -1,0 +1,125 @@
+# All pipeline parameters (design doc: "Open parameters").
+# Change values here only, never inside notebooks or src/.
+# Anything changed after models are trained requires rerunning every affected experiment.
+
+seed: 0
+pixel_size_um: 0.12747          # fixed; no metadata is read
+image_size: 1608                # every image is 1608 x 1608 px
+
+data:
+  folder_prefix: "20261111_Pfal_FISH_"   # FOV folders are <prefix><fov_id>
+
+preprocess:
+  registration_upsample: 10     # phase_cross_correlation upsample factor
+  max_shift_px: 1.0             # apply a shift only if |shift| > this
+  bg_mask_dilation_px: 10       # background = median outside masks dilated by this
+
+qc:
+  edge_px: 0                    # bbox touching row/col 0 or image_size-1 -> drop
+  area_min_frac: 0.4            # < 0.4 x FOV median area -> drop (debris / over-split)
+  area_max_frac: 1.8            # > 1.8 x FOV median area -> drop (merged)
+  merge_solidity: 0.90          # solidity < this AND area > merge_area_frac x median -> drop
+  merge_area_frac: 1.3
+  crenated_solidity: 0.90       # solidity < this with area <= merge_area_frac x median -> flag
+  wbc_dapi_area_um2: 15.0       # QC DAPI-positive area > this -> wbc_suspect
+  wbc_dapi_frac: 0.40           # or QC DAPI-positive area > this share of the cell
+  blur_pct: 5                   # lowest blur_pct % of BF Laplacian variance (all kept cells, all FOVs)
+  extracellular_outside_frac: 0.80   # bright DAPI component with >= this share outside masks
+  spotcheck_n_random: 30        # random kept cells per spot-check grid
+  mask_error_flag_pct: 10       # FOV with more wrong masks than this -> flagged FOV
+
+measure:
+  dilation_px: 2                # measurement mask = cell mask dilated by this, neighbours excluded
+  score_percentile: 99          # fish_score / dapi_score percentile
+  rim_audit_cutoff: 0.5         # rim_fraction above this -> L3 audit pool
+  bleed_dist_px: 3              # brightest FISH pixel within this distance of another mask ...
+  bleed_ratio: 2.0              # ... and neighbour fish_score >= this x own -> bleed_suspect
+  neighbour_touch_px: 1         # another mask within this distance -> cell is "clumped"
+
+labels:
+  p_pos: 0.9                    # p_fish >= p_pos -> positive
+  p_neg: 0.1                    # p_fish <= p_neg -> negative
+  gmm_random_state: 0
+  bic_min_diff: 10              # BIC(1) - BIC(2) > this -> clearly bimodal
+
+splits:
+  n_lockbox: 3
+  n_splits: 6
+  repeats: [0, 1, 2]
+  n_val_fovs: 2
+  min_val_positives: 5          # fewer FISH positives in the validation FOVs -> stop and ask
+
+features:
+  glcm_distances: [1, 3]
+  glcm_levels: 32
+  glcm_range: [0.3, 1.2]        # normalised BF range quantised into glcm_levels
+  lbp_radius: 2
+  lbp_points: 16
+  dark_pct: 5                   # FOV's 5th percentile of in-mask BF defines "dark"
+  spot_min_distance: 3
+  spot_sigma: 1.0
+
+baselines:
+  lr_C: [0.01, 0.1, 1, 10]
+  rf_max_features: ["sqrt", 0.3]
+  rf_n_estimators: 500
+  rf_min_samples_leaf: 5
+  inner_splits: 5
+  perm_repeats: 5
+
+crops:
+  size: 96
+  context_size: 192
+
+cnn:
+  repeats: [0, 1, 2]            # which CV repeats to train (all = [0, 1, 2])
+  folds: [1, 2, 3, 4, 5, 6]
+  seeds_main: [0, 1, 2]         # C2
+  seeds_other: [0]              # C1, C3, C4, C5 and ablations (user decision)
+  batch_size: 128
+  num_workers: 2
+  resnet:
+    lr_backbone: 1.0e-4
+    lr_new: 3.0e-4
+    weight_decay: 1.0e-4
+    max_epochs: 40
+    patience: 8
+    warmup_epochs: 5
+  small:
+    lr: 1.0e-3
+    weight_decay: 1.0e-4
+    max_epochs: 80
+    patience: 12
+    warmup_epochs: 5
+    dropout: 0.3
+  augment:
+    max_rotation_deg: 15
+    jitter: 0.10
+    bf_blur_sigma_max: 1.0
+  max_train_cells: null         # smoke tests only; null = use all
+  pretrained: true
+
+eval:
+  target_sensitivity: 0.90
+  n_boot: 2000
+  calib_bins: 10
+
+gradcam:
+  tolerance_px: 2
+  n_random: 100
+
+audit:
+  N_DISCORDANT_MAX: 150
+  N_UNCERTAIN: 50
+  N_REST: 75
+  N_FISH_POS: 25
+  N_SHARED: 60
+  N_REPEAT: 30
+  LABELLERS: ["A", "B"]
+  SEED: 0
+  n_boot: 2000
+  ci_halfwidth_max: 0.10        # Wilson CI half-width rule for adding 50 cells
+
+ablations:
+  a6_score_variants: ["p95", "p99_5", "max"]
+  a7_tophat_radius_px: 20
