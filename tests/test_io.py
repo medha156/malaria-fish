@@ -80,3 +80,16 @@ def test_exclude_fovs(tmp_path):
     assert man.fov_id.tolist() == ["r1c4"]
     with pytest.raises(ValueError):
         io.check_fovs(tmp_path, expected_n=1, image_size=32)
+
+
+def test_fish_shift_logged_not_applied(cfg):
+    """DAPI<->FISH shift is estimated and logged but FISH is never moved (user decision)."""
+    from src import preprocess
+    rng = np.random.default_rng(0)
+    lab = np.zeros((64, 64), np.int32); lab[10:30, 10:30] = 1; lab[35:55, 35:55] = 2
+    dapi = rng.normal(100, 5, lab.shape).astype(np.float32); dapi[18:22, 18:22] += 500
+    fish = np.roll(dapi, (6, -4), axis=(0, 1))                       # FISH displaced by 7 px
+    arr, rec = preprocess.preprocess_fov({"dapi": dapi, "fish": fish, "bf": np.ones_like(dapi), "labels": lab}, cfg)
+    assert rec["shift_fish_applied"] is False
+    assert rec["shift_fish_px"] > cfg["preprocess"]["fish_shift_review_px"] and rec["shift_fish_review"]
+    np.testing.assert_allclose(arr["fish"], np.clip(fish - rec["bg_fish"], 0, None))

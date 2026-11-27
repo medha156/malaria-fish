@@ -12,7 +12,7 @@ data:
 
 preprocess:
   registration_upsample: 10     # phase_cross_correlation upsample factor
-  max_shift_px: 1.0             # apply a shift only if |shift| > this
+  fish_shift_review_px: 3.0     # DAPI<->FISH shift is logged only, never applied; above this the FOV gets a registration figure
   bg_mask_dilation_px: 10       # background = median outside masks dilated by this
 
 qc:
