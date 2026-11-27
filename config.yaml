@@ -8,6 +8,7 @@ image_size: 1608                # every image is 1608 x 1608 px
 
 data:
   folder_prefix: "20261111_Pfal_FISH_"   # FOV folders are <prefix><fov_id>
+  exclude_fovs: ["004", "006"]           # extra folders in the data dir, not part of the 21 FOVs (user decision)
 
 preprocess:
   registration_upsample: 10     # phase_cross_correlation upsample factor

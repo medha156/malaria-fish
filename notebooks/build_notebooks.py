@@ -140,7 +140,8 @@ RUN_TESTS = True         # run the unit tests in tests/
        (C, '''# --- 3.1 Check FOVs and write the manifest ---
 # batch_id = 1 for every FOV (one slide, one culture, one day; user-confirmed).
 from src import io
-man = io.check_fovs(DATA_PATH, expected_n=EXPECTED_N_FOVS, image_size=CFG["image_size"], prefix=CFG["data"]["folder_prefix"])
+man = io.check_fovs(DATA_PATH, expected_n=EXPECTED_N_FOVS, image_size=CFG["image_size"], prefix=CFG["data"]["folder_prefix"],
+                    exclude=CFG["data"].get("exclude_fovs", []))
 outputs.save_table(man, "fov_manifest.csv")
 print(man[["fov_id", "dapi_file"]].to_string(index=False))
 assert len(man) == EXPECTED_N_FOVS'''),

@@ -68,3 +68,15 @@ def test_match_key_whitespace():
     assert io.match_key("x_001_cellpose_labels .tif") == "labels"
     assert io.match_key("x_001_Export_transmitted .tif") is None
     assert io.match_key("x_001_decon_Export.tif") is None
+
+
+def test_exclude_fovs(tmp_path):
+    """Extra folders listed in config data.exclude_fovs are not FOVs (user decision: 004, 006)."""
+    _make_fov(tmp_path, "r1c4", "010", seed=1)
+    _make_fov(tmp_path, "004", "004", seed=3)
+    _make_fov(tmp_path, "006", "006", seed=4)
+    assert list(io.list_fovs(tmp_path, exclude=["004", "006"])) == ["r1c4"]
+    man = io.check_fovs(tmp_path, expected_n=1, image_size=32, exclude=["004", "006"])
+    assert man.fov_id.tolist() == ["r1c4"]
+    with pytest.raises(ValueError):
+        io.check_fovs(tmp_path, expected_n=1, image_size=32)
