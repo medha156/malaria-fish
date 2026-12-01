@@ -66,9 +66,11 @@ def localisation(maps: np.ndarray, cell_masks: np.ndarray, fish: np.ndarray, cut
     """Score maps against parasite regions. Returns (per-cell table, masked maps).
 
     maps: (N, H, W) raw maps; cell_masks: (N, H, W) bool measurement masks; fish: (N, H, W) raw
-    background-subtracted FISH crops; cutoff: the fold's FISH cutoff in counts.
+    background-subtracted FISH crops; cutoff: FISH cutoff in raw counts, a scalar or one value
+    per cell (the fold's cutoff / the cell's FOV fish_norm_factor).
     """
     rng = np.random.default_rng(seed)
+    cuts = np.broadcast_to(np.asarray(cutoff, float), (len(maps),))
     rows, out = [], np.zeros_like(maps)
     for i in range(len(maps)):
         cell = cell_masks[i].astype(bool)
@@ -76,7 +78,7 @@ def localisation(maps: np.ndarray, cell_masks: np.ndarray, fish: np.ndarray, cut
         if m.max() > 0:
             m = m / m.max()
         out[i] = m
-        region = (fish[i] > cutoff) & cell
+        region = (fish[i] > cuts[i]) & cell
         r = {"region_px": int(region.sum()), "cell_px": int(cell.sum())}
         if region.sum() == 0:
             rows.append({**r, "hit": np.nan, "energy_ratio": np.nan, "baseline_hit": np.nan, "baseline_energy": np.nan})

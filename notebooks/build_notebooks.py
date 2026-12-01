@@ -246,7 +246,7 @@ INPUT_RUNS = {"01_preprocess_qc": "latest"}
 RUN_ABLATIONS = False    # report A6 (score percentile) and A7 (top-hat background) label counts
 # The ablation scores/labels are always computed (they are cheap); this switch only adds the report tables.
 ''',
-      [(M, "## 3. Scores per cell\n`fish_score` / `dapi_score` = 99th percentile inside the measurement mask (cell mask dilated 2 px, neighbours excluded). `rim_fraction` = share of bright FISH pixels from the 2 px ring. `bleed_suspect` = brightest FISH pixel ≤ 3 px from another mask whose `fish_score` is ≥ 2× higher."),
+      [(M, "## 3. Scores per cell\n`fish_score` / `dapi_score` = 99th percentile inside the measurement mask (cell mask dilated 2 px, neighbours excluded). `rim_fraction` = share of bright FISH pixels from the 2 px ring. `bleed_suspect` = brightest FISH pixel ≤ 3 px from another mask whose `fish_score` is ≥ 2× higher. All FISH scores are then **normalised per FOV**: multiplied by (median of FOV medians) / (this FOV's median kept-cell score), so every FOV's uninfected peak lines up; raw values stay in `<score>_raw`, factors in `fish_norm_factors.csv`."),
        (C, '''# --- 3.1 Compute scores (kept cells) ---
 from src import segment_qc, splits, labels
 INP = outputs.resolve_inputs(INPUT_RUNS)
@@ -258,9 +258,13 @@ for fov in sorted(cells.fov_id.unique()):
     scs.append(segment_qc.cell_scores(arr, cells[cells.fov_id == fov], CFG, fish_tophat=th))
 sc = pd.concat(scs, ignore_index=True)
 cells = cells.merge(sc, on="cell_uid", how="left")
+# Per-FOV FISH brightness correction (config labels.fish_norm_per_fov): score x ref / FOV median
+cells, FISH_NORM = labels.normalise_fish_per_fov(cells, CFG)
+outputs.save_table(FISH_NORM, "fish_norm_factors.csv")
+print(FISH_NORM[FISH_NORM.score == "fish_score"].round(3).to_string(index=False))
 outputs.save_table(cells, "cells_qc.parquet")
 kept = cells[cells.kept].copy()
-print(kept[["fish_score", "dapi_score", "rim_fraction"]].describe().round(1).to_string())
+print(kept[["fish_score", "fish_score_raw", "dapi_score", "rim_fraction"]].describe().round(1).to_string())
 print("bleed_suspect:", int(kept.bleed_suspect.sum()), "| rim_fraction > 0.5 (audit pool):", int(kept.rim_audit.sum()))
 assert kept.fish_score.notna().all()'''),
        (M, "## 4. Lockbox and CV splits\nLockbox: rank the 21 FOVs by provisional Otsu parasitemia, take one FOV per third (seed 0). Dev CV: `StratifiedGroupKFold(6, shuffle)` grouped by FOV, repeats with seeds 0, 1, 2. Validation: 2 of the 15 training FOVs per fold (seed `1000·repeat + fold`)."),
@@ -672,7 +676,8 @@ FITS = pd.read_csv(INP["02_labels_splits"] / "label_fits.csv")
 SPLITS = json.loads((INP["02_labels_splits"] / "splits.json").read_text())
 cells = pd.read_parquet(INP["02_labels_splits"] / "cells_qc.parquet")
 STORE = crops.CropStore(sorted((INP["04_cnn_train"] / "crops").glob("*.npz")))
-FISH_CUT = labels.cutoffs_by_fold(FITS, "fish")
+FISH_CUT = labels.cutoffs_by_fold(FITS, "fish")                 # in normalised score units
+NORM = cells.set_index("cell_uid").fish_norm_factor              # raw counts = normalised / factor
 print(len(STORE.uids), "crops")'''),
        (M, "## 4. X1 — Grad-CAM\nPer fold of repeat 0, seed 0 checkpoints. Cells: test cells with `label_fish = positive`, split into true positives and false negatives at the fold's t; for C2 also D+F− cells. Parasite region = cell pixels with FISH above the fold's FISH cutoff."),
        (C, '''# --- 4.1 Maps and localisation scores ---
@@ -702,7 +707,8 @@ for model in MODELS_X1 + (["C2_IG"] if RUN_ABLATIONS else []):
         maps = gradcam.ig_maps(net, xn) if model == "C2_IG" else gradcam.gradcam_maps(net, xn)
         meas = STORE.stack(sel.cell_uid, ["meas"])[:, 0] > 0.5
         fish = STORE.stack(sel.cell_uid, ["fish"])[:, 0]
-        tab, mm = gradcam.localisation(maps, meas, fish, FISH_CUT[(0, fold)], CFG["gradcam"]["tolerance_px"], CFG["gradcam"]["n_random"], fold)
+        cut = FISH_CUT[(0, fold)] / NORM.loc[sel.cell_uid].values     # cutoff in raw counts per cell's FOV
+        tab, mm = gradcam.localisation(maps, meas, fish, cut, CFG["gradcam"]["tolerance_px"], CFG["gradcam"]["n_random"], fold)
         tab = pd.concat([sel[["cell_uid", "fov_id", "subset"]].reset_index(drop=True), tab], axis=1).assign(model=model, fold=fold, p=preds.loc[sel.cell_uid, "p"].values)
         outputs.save_array(f"gradcam_{model}_fold{fold}", maps=mm, cell_uid=np.asarray(sel.cell_uid.tolist(), dtype=str))
         rows.append(tab)
@@ -717,7 +723,7 @@ if len(ex):
     maps = np.concatenate([np.load(RUN.path(f"gradcam_C2_fold{f}.npz"))["maps"][[list(np.load(RUN.path(f"gradcam_C2_fold{f}.npz"))["cell_uid"]).index(u)]]
                            for u, f in zip(ex.cell_uid, ex.fold)]).astype(np.float32)
     bf = STORE.stack(ex.cell_uid, ["bf"])[:, 0]
-    reg = (STORE.stack(ex.cell_uid, ["fish"])[:, 0] > np.array([FISH_CUT[(0, f)] for f in ex.fold])[:, None, None]) & (STORE.stack(ex.cell_uid, ["meas"])[:, 0] > 0.5)
+    reg = (STORE.stack(ex.cell_uid, ["fish"])[:, 0] > (np.array([FISH_CUT[(0, f)] for f in ex.fold]) / NORM.loc[ex.cell_uid].values)[:, None, None]) & (STORE.stack(ex.cell_uid, ["meas"])[:, 0] > 0.5)
     fig = gradcam.example_figure(bf, maps, reg, [f"{s} hit={int(h)} p={p:.2f}" for s, h, p in zip(ex.subset, ex.hit, ex.p)])
     outputs.save_fig(fig, "X1_examples.png", dpi=120); plt.close(fig)'''),
        (M, "## 5. X3 — DNA–rRNA spatial organisation\nFISH-positive, QC-passing cells of the 18 dev FOVs (GMMs fitted on all dev FOVs). Pearson r, Manders M1 (DAPI in FISH-positive pixels) and M2 (FISH in DAPI-positive pixels), DAPI spot count. Stage is not inferred."),
@@ -728,7 +734,8 @@ pos = pos.merge(cells[["cell_uid", "cell_id"]], on="cell_uid")
 tabs = []
 for fov, g in pos.groupby("fov_id"):
     arr = dict(np.load(INP["01_preprocess_qc"] / f"preprocessed/{fov}.npz"))
-    tabs.append(spatial.fov_spatial(arr, g, CFG, fs["dapi"], fs["fish"]))
+    fac = float(cells.loc[cells.fov_id == fov, "fish_norm_factor"].iloc[0])
+    tabs.append(spatial.fov_spatial(arr, g, CFG, fs["dapi"], fs["fish"] / fac))   # FISH cutoff back to raw counts
 X3 = pd.concat(tabs, ignore_index=True)
 outputs.save_table(X3, "spatial.parquet")
 S3 = spatial.summary(X3); outputs.save_table(S3, "X3_summary.csv")

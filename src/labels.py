@@ -20,6 +20,39 @@ from skimage.filters import threshold_otsu
 from sklearn.mixture import GaussianMixture
 
 
+FISH_SCORE_COLS = ("fish_score", "fish_score_p95", "fish_score_p99_5", "fish_score_max", "fish_score_tophat")
+
+
+def normalise_fish_per_fov(cells: pd.DataFrame, cfg: dict, cols=FISH_SCORE_COLS) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Per-FOV FISH brightness correction (user decision, Nov 2026).
+
+    FOVs differ in overall FISH brightness (r2c7's uninfected peak sat on the cutoff). Most
+    cells are uninfected (parasitemia ~10 %), so a FOV's median kept-cell score is a typical
+    uninfected cell. Each score column is multiplied by factor = ref / FOV median, where ref is
+    the median of the FOV medians (one global constant, so scores keep count-like units).
+    Label-free and per FOV: uses no labels and no other FOV's cells except through `ref`.
+
+    Returns (cells with normalised columns, raw copies in `<col>_raw` and the main factor in
+    `fish_norm_factor`; table of per-FOV medians and factors). Pixel-level FISH comparisons
+    (X1, X3) convert a cutoff c back to counts as c / fish_norm_factor of the cell's FOV.
+    If cfg labels.fish_norm_per_fov is false, factors are 1.
+    """
+    out = cells.copy()
+    on = cfg["labels"].get("fish_norm_per_fov", False)
+    rows = []
+    for col in [c for c in cols if c in out]:
+        med = out[out.kept].groupby("fov_id")[col].median()
+        ref = float(med.median())
+        fac = (ref / med) if on else med * 0 + 1.0
+        out[f"{col}_raw"] = out[col]
+        out[col] = out[col] * out.fov_id.map(fac)
+        if col == "fish_score":
+            out["fish_norm_factor"] = out.fov_id.map(fac).astype(float)
+        rows.append(pd.DataFrame({"score": col, "fov_id": med.index, "median_raw": med.values,
+                                  "ref": ref, "factor": fac.values}))
+    return out, pd.concat(rows, ignore_index=True)
+
+
 def logscore(x) -> np.ndarray:
     return np.log1p(np.clip(np.asarray(x, float), 0, None))
 
