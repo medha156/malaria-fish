@@ -1,0 +1,7 @@
+scheme,negative,uncertain,positive,agree_with_default_pct
+label_fish,2994,478.0,477,100.0
+label_otsu,3578,0.0,371,96.13069647463458
+label_fish_p95,2994,519.0,436,99.0
+label_fish_p99_5,2980,477.0,492,99.97113997113996
+label_fish_max,3004,458.0,487,99.29453262786596
+label_fish_tophat,3278,301.0,370,97.4232773595831

@@ -1,0 +1,27 @@
+{
+  "run_id": "20261201_0339_be57983",
+  "step": "02_labels_splits",
+  "git_commit": "be57983",
+  "config_md5": "e78f01ec1b969d2b441b62857a728f59",
+  "seed": 0,
+  "inputs": {
+    "01_preprocess_qc": "20261128_0001_6f4e79a"
+  },
+  "versions": {
+    "python": "3.13.18",
+    "numpy": "2.4.6",
+    "pandas": "2.2.3",
+    "scipy": "1.16.3",
+    "scikit-image": "0.25.2",
+    "scikit-learn": "1.6.1",
+    "tifffile": "2026.10.15",
+    "torch": "2.14.1+cpu",
+    "torchvision": "0.29.1+cpu",
+    "grad-cam": "1.5.7",
+    "statsmodels": "0.15.0",
+    "pyarrow": "23.0.1"
+  },
+  "gpu": null,
+  "start_time_utc": "2026-12-01T03:39:59.199006+00:00",
+  "end_time_utc": "2026-12-01T03:42:01.494761+00:00"
+}
