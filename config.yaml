@@ -42,6 +42,7 @@ labels:
   p_neg: 0.1                    # p_fish <= p_neg -> negative
   gmm_random_state: 0
   bic_min_diff: 10              # BIC(1) - BIC(2) > this -> clearly bimodal
+  fish_norm_per_fov: true       # divide FISH scores by the FOV's median kept-cell score (x a global constant); user decision
 
 splits:
   n_lockbox: 3
